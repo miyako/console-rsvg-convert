@@ -1,0 +1,148 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.platform }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, Win32]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build Release
+        run: >
+          msbuild rsvg-convert.sln
+          /p:Configuration=Release
+          /p:Platform=${{ matrix.platform }}
+          /p:PlatformToolset=v143
+          /p:WindowsTargetPlatformVersion=10.0
+          /m /nologo /v:m
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $err = Join-Path $env:RUNNER_TEMP "version.txt"
+          $p = Start-Process -FilePath ".\rsvg-convert\rsvg-convert.exe" `
+            -ArgumentList "-v" -NoNewWindow -Wait -PassThru `
+            -RedirectStandardError $err
+          Get-Content $err
+          if ($p.ExitCode -ne 1) { exit 1 }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rsvg-convert-windows-${{ matrix.platform }}
+          path: rsvg-convert/rsvg-convert.exe
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release upload ${{ github.event.release.tag_name }}
+          rsvg-convert/rsvg-convert.exe --clobber
+          --repo ${{ github.repository }}
+
+  macos:
+    name: macOS universal
+    runs-on: macos-latest
+    env:
+      MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Neutralize signing/notarization build phase
+        run: >
+          python3 -c "import re; p = 'rsvg-convert.xcodeproj/project.pbxproj';
+          s = open(p).read();
+          s = re.sub(r'shellScript = \"(?:\\\\.|[^\"\\\\])*\"',
+          'shellScript = \"echo signing and notarization are handled by the CI workflow\"', s, flags=re.S);
+          open(p, 'w').write(s)"
+
+      - name: Build universal binary
+        run: >
+          xcodebuild -project rsvg-convert.xcodeproj
+          -target rsvg-convert
+          -configuration Release
+          -arch arm64 -arch x86_64
+          ONLY_ACTIVE_ARCH=NO
+          CODE_SIGNING_ALLOWED=NO
+          MACOSX_DEPLOYMENT_TARGET=10.13
+          build
+
+      - name: Verify architecture
+        run: lipo -archs dylib/rsvg-convert
+
+      - name: Smoke test
+        run: |
+          ./dylib/rsvg-convert -v || test $? -eq 1
+
+      - name: Import Developer ID certificate
+        if: env.MACOS_CERT_P12 != ''
+        run: |
+          KEYCHAIN=build.keychain
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 16)
+          echo "$MACOS_CERT_P12" | tr -d '\n' | base64 --decode > cert.p12
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import cert.p12 -k "$KEYCHAIN" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          IDENTITY=$(security find-identity -p codesigning -v "$KEYCHAIN" | awk '/Developer ID Application/ {print $2; exit}')
+          echo "IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Sign with Developer ID
+        if: env.MACOS_CERT_P12 != ''
+        run: >
+          codesign --verbose --force --timestamp
+          --options=runtime --sign "$IDENTITY"
+          dylib/rsvg-convert
+
+      - name: Ad-hoc sign
+        if: env.MACOS_CERT_P12 == ''
+        run: codesign --force --sign - dylib/rsvg-convert
+
+      - name: Create distributable zip
+        run: ditto -c -k --keepParent dylib/rsvg-convert rsvg-convert-macos-universal.zip
+
+      - name: Notarize
+        if: env.MACOS_CERT_P12 != '' && env.APPLE_ID != ''
+        run: >
+          xcrun notarytool submit rsvg-convert-macos-universal.zip
+          --apple-id "$APPLE_ID"
+          --password "$APPLE_APP_SPECIFIC_PASSWORD"
+          --team-id "$APPLE_TEAM_ID"
+          --wait
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rsvg-convert-macos-universal
+          path: rsvg-convert-macos-universal.zip
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release upload ${{ github.event.release.tag_name }}
+          rsvg-convert-macos-universal.zip --clobber
+          --repo ${{ github.repository }}
