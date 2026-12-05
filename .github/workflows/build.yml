@@ -94,8 +94,7 @@ jobs:
 
       - name: Smoke test
         run: |
-          ./dylib/rsvg-convert -v
-          test $? -eq 1
+          ./dylib/rsvg-convert -v || test $? -eq 1
 
       - name: Import Developer ID certificate
         if: env.MACOS_CERT_P12 != ''
