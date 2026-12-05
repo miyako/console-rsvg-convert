@@ -1,0 +1,59 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.platform }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, Win32]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build Release
+        run: >
+          msbuild rsvg-convert.sln
+          /p:Configuration=Release
+          /p:Platform=${{ matrix.platform }}
+          /p:PlatformToolset=v143
+          /p:WindowsTargetPlatformVersion=10.0
+          /m /nologo /v:m
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $err = Join-Path $env:RUNNER_TEMP "version.txt"
+          $p = Start-Process -FilePath ".\rsvg-convert\rsvg-convert.exe" `
+            -ArgumentList "-v" -NoNewWindow -Wait -PassThru `
+            -RedirectStandardError $err
+          Get-Content $err
+          if ($p.ExitCode -ne 1) { exit 1 }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rsvg-convert-windows-${{ matrix.platform }}
+          path: rsvg-convert/rsvg-convert.exe
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release upload ${{ github.event.release.tag_name }}
+          rsvg-convert/rsvg-convert.exe --clobber
+          --repo ${{ github.repository }}
