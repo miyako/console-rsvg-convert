@@ -121,6 +121,28 @@ void set_background(RsvgHandle *rsvg,
     RsvgDimensionData dimensions;
     rsvg_handle_get_dimensions(rsvg, &dimensions);
     cairo_rectangle (cr, 0, 0, dimensions.width, dimensions.height);
+    cairo_fill (cr);
+}
+
+void apply_transform(RsvgHandle *rsvg,
+                     cairo_t *cr,
+                     int width,
+                     int height,
+                     double x_zoom,
+                     double y_zoom){
+    
+    RsvgDimensionData dimensions = {0};
+    
+    rsvg_handle_get_dimensions(rsvg, &dimensions);
+    
+    if((dimensions.width == 0) || (dimensions.height == 0))
+        return;
+    
+    double target_width = ((width != -1) ? width : dimensions.width) * x_zoom;
+    double target_height = ((height != -1) ? height : dimensions.height) * y_zoom;
+    
+    cairo_identity_matrix(cr);
+    cairo_scale(cr, target_width / dimensions.width, target_height / dimensions.height);
 }
 
 void create_page(RsvgHandle *rsvg,
@@ -164,11 +186,11 @@ void cairo_modify_surface(RsvgHandle *rsvg,
     
     rsvg_handle_get_dimensions (rsvg, &dimensions);
     
-    if((dimensions.width != 0) && (width != -1))
-    dimensions.width = width * x_zoom;
+    if(dimensions.width != 0)
+    dimensions.width = (int)(((width != -1) ? width : dimensions.width) * x_zoom);
     
-    if((dimensions.height != 0) && (height != -1))
-    dimensions.height = height * y_zoom;
+    if(dimensions.height != 0)
+    dimensions.height = (int)(((height != -1) ? height : dimensions.height) * y_zoom);
     
     //TODO:keep_aspect_ratio not implemented
     
@@ -203,11 +225,11 @@ cairo_surface_t *create_surface(RsvgHandle *rsvg,
 
     rsvg_handle_get_dimensions (rsvg, &dimensions);
 
-	if((dimensions.width != 0) && (width != -1))
-		dimensions.width = width * x_zoom;
+	if(dimensions.width != 0)
+		dimensions.width = (int)(((width != -1) ? width : dimensions.width) * x_zoom);
 
-	if((dimensions.height != 0) && (height != -1))
-		 dimensions.height = height * y_zoom;
+	if(dimensions.height != 0)
+		dimensions.height = (int)(((height != -1) ? height : dimensions.height) * y_zoom);
 
 	//TODO:keep_aspect_ratio not implemented
 
@@ -280,13 +302,13 @@ int rsvg_convert(int argc, char *argv[])
                 if(optarg) dpi_y = atof(optarg);
                 break;
             case 'x':
-                if(optarg) x_zoom = atoi(optarg);
+                if(optarg) x_zoom = atof(optarg);
                 break;
             case 'y':
-                if(optarg) y_zoom = atoi(optarg);
+                if(optarg) y_zoom = atof(optarg);
                 break;
             case 'z':
-                if(optarg) x_zoom = y_zoom = zoom = atoi(optarg);
+                if(optarg) x_zoom = y_zoom = zoom = atof(optarg);
                 break;
             case 'w':
             {
@@ -435,6 +457,8 @@ int rsvg_convert(int argc, char *argv[])
                  
                  if(cr)
                  {
+                     apply_transform(rsvg, cr, width, height, x_zoom, y_zoom);
+                     
                      if(add_background)
                      {
                          set_background(rsvg, cr, background_color);
@@ -556,6 +580,8 @@ int rsvg_convert(int argc, char *argv[])
                      
                      if(cr)
                      {
+                         apply_transform(rsvg, cr, page_width, page_height, x_zoom, y_zoom);
+                         
                          if(add_background)
                          {
                              set_background(rsvg, cr, background_color);
