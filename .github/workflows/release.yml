@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. 2.1.4 (tag 2.1.4 is created; VERSION in rsvg-convert.h is bumped)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    name: Bump version and tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.bump.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bump version
+        id: bump
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "version must be X.Y.Z (e.g. 2.1.4), got: $VERSION" >&2
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            echo "tag $VERSION already exists" >&2
+            exit 1
+          fi
+          sed -i "s/#define VERSION \".*\"/#define VERSION \"$VERSION\"/" rsvg-convert.h
+          grep -n "define VERSION" rsvg-convert.h
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add rsvg-convert.h
+          git commit -m "Bump version to $VERSION"
+          git push origin "HEAD:master"
+          git tag "$VERSION"
+          git push origin "$VERSION"
+          echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
+
+  create-release:
+    name: Create release
+    needs: bump
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.bump.outputs.tag }}
+        run: >
+          gh release create "$TAG"
+          --verify-tag
+          --title "$TAG"
+          --generate-notes
+          --repo ${{ github.repository }}
+
+  build:
+    name: Build and attach artifacts
+    needs: [bump, create-release]
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ needs.bump.outputs.tag }}
+      release_tag: ${{ needs.bump.outputs.tag }}
+    secrets: inherit

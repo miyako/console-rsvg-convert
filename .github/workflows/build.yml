@@ -7,6 +7,16 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to build (defaults to the triggering ref)'
+        required: false
+        type: string
+      release_tag:
+        description: 'Tag of an existing release to attach artifacts to'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -21,6 +31,8 @@ jobs:
         platform: [x64, Win32]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
 
       - uses: microsoft/setup-msbuild@v2
 
@@ -50,11 +62,12 @@ jobs:
           path: rsvg-convert/rsvg-convert.exe
 
       - name: Attach to release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: >
-          gh release upload ${{ github.event.release.tag_name }}
+          gh release upload "$TAG"
           rsvg-convert/rsvg-convert.exe --clobber
           --repo ${{ github.repository }}
 
@@ -69,6 +82,8 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
 
       - name: Neutralize signing/notarization build phase
         run: >
@@ -139,10 +154,11 @@ jobs:
           path: rsvg-convert-macos-universal.zip
 
       - name: Attach to release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: >
-          gh release upload ${{ github.event.release.tag_name }}
+          gh release upload "$TAG"
           rsvg-convert-macos-universal.zip --clobber
           --repo ${{ github.repository }}
