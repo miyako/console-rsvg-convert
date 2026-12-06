@@ -36,7 +36,22 @@ the following cli options are **NOT** implemented
 
 * Intermediate folders are automatically created.
 
-* base64 data-uri images are rendered.
+* base64 data-uri images are rendered when built against modern librsvg (2.58+; the ``Windows MSYS2`` and ``macOS Homebrew`` CI builds below). Builds against the vendored legacy headers lack the raster image decoders.
+
+* ``eps`` output format. On modern-librsvg builds, PDF/PS/EPS page sizes are DPI-corrected (points instead of pixels).
+
+### Builds
+
+CI artifacts attached to releases:
+
+| CI job | Toolchain | librsvg | Artifact |
+|---|---|---|---|
+| Windows x64 / Win32 | MSVC v143 + vendored headers | 2.37-era (legacy API) | ``rsvg-convert-windows-<platform>.exe`` |
+| Windows MSYS2 | gcc (UCRT64) | 2.63.x (modern API) | ``rsvg-convert-windows-msys2.zip`` (exe + runtime DLLs) |
+| macOS universal | Xcode + vendored headers | 2.37-era (legacy API) | ``rsvg-convert-macos-universal.zip`` (arm64 + x86_64) |
+| macOS Homebrew | Apple clang (arm64) | 2.63.x (modern API) | ``rsvg-convert-macos-arm64.zip`` |
+
+The modern-librsvg builds are recommended: embedded images (base64 data-uri) render correctly and PDF/PS/EPS pages use DPI-corrected point sizes.
 
 ## Examples
 
