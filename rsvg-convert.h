@@ -16,7 +16,15 @@
 #include "getopt.h"
 #include <string.h>
 #include <locale.h>
+#if defined(__has_include)
+#if __has_include(<librsvg/rsvg.h>)
+#include <librsvg/rsvg.h>
+#else
 #include <rsvg.h>
+#endif
+#else
+#include <rsvg.h>
+#endif
 #if !LIBRSVG_CHECK_VERSION(2, 46, 0)
 #include "rsvg-css.h"
 #endif
