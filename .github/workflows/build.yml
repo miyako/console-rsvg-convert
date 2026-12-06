@@ -173,7 +173,7 @@ jobs:
           PKG_LIBS="$(pkg-config --libs librsvg-2.0)"
           printf 'CFLAGS: %s\n' "$PKG_CFLAGS"
           printf 'LIBS: %s\n' "$PKG_LIBS"
-          clang++ -std=c++17 -O2 -D_CONSOLE_ $PKG_CFLAGS rsvg-convert.c getopt.c -o rsvg-convert-modern $PKG_LIBS -framework Foundation
+          clang++ -x objective-c++ -std=c++17 -fobjc-arc -O2 -D_CONSOLE_ $PKG_CFLAGS rsvg-convert.c getopt.c -o rsvg-convert-modern $PKG_LIBS -framework Foundation
 
       - name: Smoke test
         run: |
