@@ -66,10 +66,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
-        run: >
-          gh release upload "$TAG"
-          rsvg-convert/rsvg-convert.exe --clobber
-          --repo ${{ github.repository }}
+          ASSET: rsvg-convert-windows-${{ matrix.platform }}.exe
+        # bash (Git Bash) so "$TAG" expands; in pwsh it would be an empty PowerShell variable
+        shell: bash
+        run: |
+          cp rsvg-convert/rsvg-convert.exe "$ASSET"
+          gh release upload "$TAG" "$ASSET" --clobber --repo ${{ github.repository }}
 
   windows-msys2:
     name: Windows MSYS2 (modern librsvg)
@@ -147,6 +149,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        # gh is not installed inside MSYS2; use the runner's Git Bash instead
+        shell: bash
         run: >
           gh release upload "$TAG"
           rsvg-convert-windows-msys2.zip --clobber
