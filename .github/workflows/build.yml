@@ -84,25 +84,25 @@ jobs:
 
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: false
           install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-pkgconf
-            mingw-w64-x86_64-librsvg
-            mingw-w64-x86_64-ntldd
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-librsvg
+            mingw-w64-ucrt-x86_64-ntldd
 
       - name: Show librsvg version
         run: pkg-config --modversion librsvg-2.0
 
       - name: Build
-        run: >
-          g++ -std=c++17 -O2 -D_CONSOLE_
-          $(pkg-config --cflags librsvg-2.0)
-          rsvg-convert.c getopt.c
-          -o rsvg-convert-msys2.exe
-          $(pkg-config --libs librsvg-2.0)
-          -lshell32 -lshlwapi -lole32 -luuid
+        run: |
+          set -euxo pipefail
+          PKG_CFLAGS="$(pkg-config --cflags librsvg-2.0)"
+          PKG_LIBS="$(pkg-config --libs librsvg-2.0)"
+          printf 'CFLAGS: %s\n' "$PKG_CFLAGS"
+          printf 'LIBS: %s\n' "$PKG_LIBS"
+          g++ -std=c++17 -O2 -D_CONSOLE_ $PKG_CFLAGS rsvg-convert.c getopt.c -o rsvg-convert-msys2.exe $PKG_LIBS -lshell32 -lshlwapi -lole32 -luuid
 
       - name: Smoke test
         run: |
@@ -127,9 +127,9 @@ jobs:
           mkdir bundle
           cp rsvg-convert-msys2.exe bundle/rsvg-convert.exe
           ntldd -R bundle/rsvg-convert.exe \
-            | awk '/mingw64/ {print $1}' \
+            | awk '/ucrt64/ {print $1}' \
             | sort -u \
-            | while read -r dll; do cp "/mingw64/bin/$dll" bundle/; done
+            | while read -r dll; do cp "/ucrt64/bin/$dll" bundle/; done
           ls bundle
 
       - name: Create distributable zip
