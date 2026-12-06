@@ -152,6 +152,55 @@ jobs:
           rsvg-convert-windows-msys2.zip --clobber
           --repo ${{ github.repository }}
 
+  macos-homebrew:
+    name: macOS Homebrew (modern librsvg)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Install librsvg
+        run: brew install librsvg pkg-config
+
+      - name: Show librsvg version
+        run: pkg-config --modversion librsvg-2.0
+
+      - name: Build
+        run: |
+          set -euxo pipefail
+          PKG_CFLAGS="$(pkg-config --cflags librsvg-2.0)"
+          PKG_LIBS="$(pkg-config --libs librsvg-2.0)"
+          printf 'CFLAGS: %s\n' "$PKG_CFLAGS"
+          printf 'LIBS: %s\n' "$PKG_LIBS"
+          clang++ -std=c++17 -O2 -D_CONSOLE_ $PKG_CFLAGS rsvg-convert.c getopt.c -o rsvg-convert-modern $PKG_LIBS -framework Foundation
+
+      - name: Smoke test
+        run: |
+          ./rsvg-convert-modern -v || test $? -eq 1
+
+      - name: Functional test (embedded base64 image and background color)
+        run: |
+          cat > test-embed.svg <<'EOF'
+          <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="64" height="64">
+            <image x="0" y="0" width="64" height="64" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC"/>
+          </svg>
+          EOF
+          ./rsvg-convert-modern -o test-embed.png test-embed.svg
+          test -s test-embed.png
+          ./rsvg-convert-modern -b '#abccee' -o test-bg.png test-embed.svg
+          test -s test-bg.png
+          ./rsvg-convert-modern -z 0.5 -o test-scaled.png test-embed.svg
+          test -s test-scaled.png
+          ./rsvg-convert-modern -f pdf -o test-out.pdf test-embed.svg
+          test -s test-out.pdf
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rsvg-convert-macos-modern-librsvg
+          path: rsvg-convert-modern
+
   macos:
     name: macOS universal
     runs-on: macos-latest
