@@ -71,6 +71,87 @@ jobs:
           rsvg-convert/rsvg-convert.exe --clobber
           --repo ${{ github.repository }}
 
+  windows-msys2:
+    name: Windows MSYS2 (modern librsvg)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-librsvg
+            mingw-w64-x86_64-ntldd
+
+      - name: Show librsvg version
+        run: pkg-config --modversion librsvg-2.0
+
+      - name: Build
+        run: >
+          g++ -std=c++17 -O2 -D_CONSOLE_
+          $(pkg-config --cflags librsvg-2.0)
+          rsvg-convert.c getopt.c
+          -o rsvg-convert-msys2.exe
+          $(pkg-config --libs librsvg-2.0)
+          -lshell32 -lshlwapi -lole32 -luuid
+
+      - name: Smoke test
+        run: |
+          ./rsvg-convert-msys2.exe -v || test $? -eq 1
+
+      - name: Functional test (embedded base64 image and background color)
+        run: |
+          cat > test-embed.svg <<'EOF'
+          <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="64" height="64">
+            <image x="0" y="0" width="64" height="64" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC"/>
+          </svg>
+          EOF
+          ./rsvg-convert-msys2.exe -o test-embed.png test-embed.svg
+          test -s test-embed.png
+          ./rsvg-convert-msys2.exe -b '#abccee' -o test-bg.png test-embed.svg
+          test -s test-bg.png
+          ./rsvg-convert-msys2.exe -z 0.5 -o test-scaled.png test-embed.svg
+          test -s test-scaled.png
+
+      - name: Bundle runtime DLLs
+        run: |
+          mkdir bundle
+          cp rsvg-convert-msys2.exe bundle/rsvg-convert.exe
+          ntldd -R bundle/rsvg-convert.exe \
+            | awk '/mingw64/ {print $1}' \
+            | sort -u \
+            | while read -r dll; do cp "/mingw64/bin/$dll" bundle/; done
+          ls bundle
+
+      - name: Create distributable zip
+        shell: pwsh
+        run: Compress-Archive -Path bundle/* -DestinationPath rsvg-convert-windows-msys2.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rsvg-convert-windows-msys2
+          path: rsvg-convert-windows-msys2.zip
+
+      - name: Attach to release
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: >
+          gh release upload "$TAG"
+          rsvg-convert-windows-msys2.zip --clobber
+          --repo ${{ github.repository }}
+
   macos:
     name: macOS universal
     runs-on: macos-latest
