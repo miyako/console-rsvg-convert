@@ -57,7 +57,7 @@ struct option longopts[] = {
     {0, 0, 0, 0}
 };
 
-#define VERSION "2.1.5"
+#define VERSION "2.2.0"
 
 #define OPT_LIST "d:p:x:y:z:w:h:f:o:a:b:u:v"
 
