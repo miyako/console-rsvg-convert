@@ -11,7 +11,7 @@
 -z, --zoom=<float> zoom factor [optional; defaults to 1.0]
 -w, --width=<int> width [optional; defaults to the SVG's width]
 -h, --height=<int> height [optional; defaults to the SVG's height]
--f, --format=[png, pdf, ps, svg] [optional; defaults to 'png']
+-f, --format=[png, pdf, ps, eps, svg] [optional; defaults to 'png']
 -o, --output=<path> output filename [optional; defaults to stdout]
 -b, --background-color=[black, white, #abccee, #aaa...] set the background color [optional; defaults to None]
 -u, --base-uri=<uri>

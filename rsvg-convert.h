@@ -17,7 +17,9 @@
 #include <string.h>
 #include <locale.h>
 #include <rsvg.h>
+#if !LIBRSVG_CHECK_VERSION(2, 46, 0)
 #include "rsvg-css.h"
+#endif
 #include <cairo-ps.h>
 #include <cairo-pdf.h>
 #include <cairo-svg.h>
@@ -61,7 +63,8 @@ typedef enum {
     RSVG_OUT_PNG,
     RSVG_OUT_PS,
     RSVG_OUT_SVG,
-    RSVG_OUT_PDF
+    RSVG_OUT_PDF,
+    RSVG_OUT_EPS
 } RsvgOutputType;
 
 #define DEFAULT_SIZE 1024
