@@ -195,11 +195,24 @@ jobs:
           ./rsvg-convert-modern -f pdf -o test-out.pdf test-embed.svg
           test -s test-out.pdf
 
+      - name: Create distributable zip
+        run: ditto -c -k --keepParent rsvg-convert-modern rsvg-convert-macos-arm64.zip
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rsvg-convert-macos-modern-librsvg
-          path: rsvg-convert-modern
+          name: rsvg-convert-macos-arm64
+          path: rsvg-convert-macos-arm64.zip
+
+      - name: Attach to release
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: >
+          gh release upload "$TAG"
+          rsvg-convert-macos-arm64.zip --clobber
+          --repo ${{ github.repository }}
 
   macos:
     name: macOS universal
